@@ -126,7 +126,11 @@ func defragCommandFunc(cmd *cobra.Command, args []string) {
 			continue
 		}
 
-		evalRet, err := eval.Evaluate(globalCfg.DefragRule, globalCfg.EtcdStorageQuotaBytes, status.Resp.DbSize, status.Resp.DbSizeInUse)
+		dbQuota := status.storageQuotaBytes(globalCfg)
+		if len(globalCfg.DefragRule) > 0 && dbQuota != globalCfg.EtcdStorageQuotaBytes {
+			log.Printf("Using the storage quota reported by endpoint %s: %d bytes\n", ep, dbQuota)
+		}
+		evalRet, err := eval.Evaluate(globalCfg.DefragRule, dbQuota, status.Resp.DbSize, status.Resp.DbSizeInUse)
 		if !evalRet || err != nil {
 			if err != nil {
 				failures++

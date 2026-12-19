@@ -239,6 +239,31 @@ func TestCheckAllMembersDBSize(t *testing.T) {
 			},
 			expectedEps: []string{"ep2"},
 		},
+		{
+			name: "quota reported by the members takes precedence over the flag",
+			gcfg: config.GlobalConfig{
+				EtcdStorageQuotaBytes: 1000,
+				DisalarmThreshold:     0.8,
+			},
+			statusList: []epStatus{
+				{Ep: "ep1", Resp: &clientv3.StatusResponse{DbSize: 900, DbSizeQuota: 2000}},  // below 2000*0.8
+				{Ep: "ep2", Resp: &clientv3.StatusResponse{DbSize: 1700, DbSizeQuota: 2000}}, // above 2000*0.8
+				{Ep: "ep3", Resp: &clientv3.StatusResponse{DbSize: 700, DbSizeQuota: 500}},   // above 500*0.8
+			},
+			expectedEps: []string{"ep2", "ep3"},
+		},
+		{
+			name: "members with and without a reported quota",
+			gcfg: config.GlobalConfig{
+				EtcdStorageQuotaBytes: 1000,
+				DisalarmThreshold:     0.8,
+			},
+			statusList: []epStatus{
+				{Ep: "ep1", Resp: &clientv3.StatusResponse{DbSize: 900}},                    // above 1000*0.8
+				{Ep: "ep2", Resp: &clientv3.StatusResponse{DbSize: 900, DbSizeQuota: 2000}}, // below 2000*0.8
+			},
+			expectedEps: []string{"ep1"},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -246,6 +271,43 @@ func TestCheckAllMembersDBSize(t *testing.T) {
 			eps := checkAllMembersDBSize(tc.gcfg, tc.statusList)
 
 			require.ElementsMatch(t, tc.expectedEps, eps, "unexpected endpoints above threshold")
+		})
+	}
+}
+
+func TestStorageQuotaBytes(t *testing.T) {
+	gcfg := config.GlobalConfig{EtcdStorageQuotaBytes: 2 * 1024 * 1024 * 1024}
+
+	testCases := []struct {
+		name          string
+		status        epStatus
+		expectedQuota int64
+	}{
+		{
+			name:          "quota reported by the member (etcd v3.6+)",
+			status:        epStatus{Ep: "ep1", Resp: &clientv3.StatusResponse{DbSizeQuota: 8 * 1024 * 1024 * 1024}},
+			expectedQuota: 8 * 1024 * 1024 * 1024,
+		},
+		{
+			name:          "quota not reported (etcd v3.5)",
+			status:        epStatus{Ep: "ep1", Resp: &clientv3.StatusResponse{}},
+			expectedQuota: 2 * 1024 * 1024 * 1024,
+		},
+		{
+			name:          "quota disabled on the member",
+			status:        epStatus{Ep: "ep1", Resp: &clientv3.StatusResponse{DbSizeQuota: -1}},
+			expectedQuota: 2 * 1024 * 1024 * 1024,
+		},
+		{
+			name:          "no status response",
+			status:        epStatus{Ep: "ep1"},
+			expectedQuota: 2 * 1024 * 1024 * 1024,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expectedQuota, tc.status.storageQuotaBytes(gcfg))
 		})
 	}
 }
