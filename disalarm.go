@@ -40,8 +40,8 @@ func performAutoDisalarm(gcfg config.GlobalConfig, statusList []epStatus) error 
 // checkAllMembersDBSize checks if all members' DB size is below the threshold
 func checkAllMembersDBSize(gcfg config.GlobalConfig, statusList []epStatus) []string {
 	var eps []string
-	threshold := float64(gcfg.EtcdStorageQuotaBytes) * gcfg.DisalarmThreshold
 	for _, status := range statusList {
+		threshold := float64(status.storageQuotaBytes(gcfg)) * gcfg.DisalarmThreshold
 		if float64(status.Resp.DbSize) > threshold {
 			eps = append(eps, status.Ep)
 		}

@@ -40,9 +40,10 @@ type GlobalConfig struct {
 	ContinueOnError bool   `mapstructure:"continue-on-error"`
 	DefragRule      string `mapstructure:"defrag-rule"`
 	DryRun          bool   `mapstructure:"dry-run"`
+	// EtcdStorageQuotaBytes is only used when a member doesn't report its
+	// quota. etcd v3.6.0 already added quota into the endpoint status
+	// response in https://github.com/etcd-io/etcd/pull/17877
 	// TODO: remove this when etcd v3.5 is end of life.
-	// etcd v3.6.0 already added quota into the endpoint status response
-	// in https://github.com/etcd-io/etcd/pull/17877
 	EtcdStorageQuotaBytes           int64         `mapstructure:"etcd-storage-quota-bytes"`
 	ExcludeLocalhost                bool          `mapstructure:"exclude-localhost"`
 	MoveLeader                      bool          `mapstructure:"move-leader"`
@@ -143,7 +144,7 @@ func RegisterFlags(cmd *cobra.Command, cfg *GlobalConfig) {
 	cmd.Flags().BoolVar(&cfg.DryRun, "dry-run", viper.GetBool("dry-run"),
 		"evaluate whether or not endpoints require defragmentation, but don't actually perform it")
 	cmd.Flags().Int64Var(&cfg.EtcdStorageQuotaBytes, "etcd-storage-quota-bytes", int64(viper.GetInt("etcd-storage-quota-bytes")),
-		"etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes)")
+		"etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes), only used when a member doesn't report its quota (etcd v3.5, or the quota is disabled)")
 	cmd.Flags().BoolVar(&cfg.ExcludeLocalhost, "exclude-localhost", viper.GetBool("exclude-localhost"),
 		"whether to exclude localhost endpoints")
 	cmd.Flags().BoolVar(&cfg.MoveLeader, "move-leader", viper.GetBool("move-leader"),

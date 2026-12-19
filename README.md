@@ -37,7 +37,7 @@ It adds the following extra flags,
 |------------------------------|-------------|
 | `---compaction`              | whether execute compaction before the defragmentation, defaults to `true` |
 | `--continue-on-error`        | whether continue to defragment next endpoint if current one fails, defaults to `true` |
-| `--etcd-storage-quota-bytes` | etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes), defaults to `2*1024*1024*1024` |
+| `--etcd-storage-quota-bytes` | etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes), only used when a member doesn't report its quota (etcd v3.5, or the quota is disabled), defaults to `2*1024*1024*1024` |
 | `--defrag-rule`              | defragmentation rule (etcd-defrag will run defragmentation if the rule is empty or it is evaluated to true), defaults to empty. See more details below. |
 | `--dry-run`                  | evaluate whether or not endpoints require defragmentation, but don't actually perform it, defaults to `false`. |
 | `--exclude-localhost`        | whether to exclude localhost endpoints, defaults to `false`. |
@@ -70,7 +70,7 @@ Flags:
       --discovery-srv-name string            service name to query when using DNS discovery
       --dry-run                              evaluate whether or not endpoints require defragmentation, but don't actually perform it
       --endpoints strings                    comma separated etcd endpoints (default [127.0.0.1:2379])
-      --etcd-storage-quota-bytes int         etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes) (default 2147483648)
+      --etcd-storage-quota-bytes int         etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes), only used when a member doesn't report its quota (etcd v3.5, or the quota is disabled) (default 2147483648)
       --exclude-localhost                    whether to exclude localhost endpoints
   -h, --help                                 help for etcd-defrag
       --insecure-discovery                   accept insecure SRV records describing cluster endpoints (default true)
@@ -197,7 +197,7 @@ Currently, `etcd-defrag` supports five variables below,
 | `dbSize`        | total size of the etcd database |
 | `dbSizeInUse`   | total size in use of the etcd database |
 | `dbSizeFree`    | total size not in use of the etcd database, defined as dbSize - dbSizeInUse|
-| `dbQuota`       | etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes)|
+| `dbQuota`       | etcd storage quota in bytes (the value passed to etcd instance by flag --quota-backend-bytes). It's the quota reported by the member (etcd v3.6+), otherwise the value of `--etcd-storage-quota-bytes` |
 | `dbQuotaUsage`  | total usage of the etcd storage quota, defined as dbSize/dbQuota |
 
 For example, if you want to run defragmentation if the total db size is greater than 80%
@@ -276,11 +276,11 @@ $ ./etcd-defrag --endpoints=https://127.0.0.1:2379 --cluster --auto-disalarm --d
 
 - Auto-disalarm only triggers when **all** cluster members's DB sizes are below the threshold.
 
-- The threshold is highly dependent on the **--etcd-storage-quota-bytes** flag, which defaults to `2147483648` (2 GiB) in `etcd-defrag`. The formula is as follows:
+- The threshold is highly dependent on the storage quota of each member. The formula is as follows:
   ```
-  threshold = etcd-storage-quota-bytes * disalarm-threshold
+  threshold = quota * disalarm-threshold
   ```
-  Please ensure that you provide the correct value; otherwise, unexpected behavior may occur, such as the disalarm operation not being triggered.
+  The quota is the one reported by the member (etcd v3.6+). Otherwise (etcd v3.5, or the quota is disabled) it's the value of the **--etcd-storage-quota-bytes** flag, which defaults to `2147483648` (2 GiB) in `etcd-defrag`. In that case please ensure that you provide the correct value; otherwise, unexpected behavior may occur, such as the disalarm operation not being triggered.
 
 - This feature only affects **NOSPACE** alarms; other alarm types are not affected.
 

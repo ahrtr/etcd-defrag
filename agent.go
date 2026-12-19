@@ -168,6 +168,19 @@ func (es epStatus) String() string {
 		es.Ep, es.Resp.DbSize, es.Resp.DbSizeInUse, es.Resp.Header.MemberId, es.Resp.Leader, es.Resp.Header.Revision, es.Resp.RaftTerm, es.Resp.RaftIndex)
 }
 
+// storageQuotaBytes returns the storage quota of the member. etcd v3.6+
+// reports its quota (--quota-backend-bytes, or the default value if it
+// isn't configured) in the endpoint status response. The value of
+// --etcd-storage-quota-bytes is used when the member doesn't report a
+// quota, which is the case for etcd v3.5 and for a member with the quota
+// disabled.
+func (es epStatus) storageQuotaBytes(gcfg config.GlobalConfig) int64 {
+	if es.Resp != nil && es.Resp.DbSizeQuota > 0 {
+		return es.Resp.DbSizeQuota
+	}
+	return gcfg.EtcdStorageQuotaBytes
+}
+
 func membersStatus(gcfg config.GlobalConfig) ([]epStatus, error) {
 	eps, err := endpoints(gcfg)
 	if err != nil {
