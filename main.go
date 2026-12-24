@@ -155,6 +155,7 @@ func defragCommandFunc(cmd *cobra.Command, args []string) {
 			if status.Resp.Leader == status.Resp.Header.MemberId {
 				log.Println("Transferring the leadership from the current leader")
 				if err = moveLeader(globalCfg, status.Resp.Leader, ep); err != nil {
+					failures++
 					log.Printf("Failed to transfer the leadership from %x to a follower, error: %v\n", status.Resp.Leader, err)
 					if !globalCfg.ContinueOnError {
 						break

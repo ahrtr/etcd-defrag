@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 	"go.etcd.io/etcd/api/v3/etcdserverpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -58,4 +62,63 @@ func TestMoveLeaderIgnoresLearners(t *testing.T) {
 			require.Equal(t, tc.expectedTransferees, fakeClient.transferees)
 		})
 	}
+}
+
+// fakeLeaderClient is the client of a healthy leader that can't hand over the
+// leadership.
+type fakeLeaderClient struct {
+	fakeHealthCheckClient
+}
+
+func (f *fakeLeaderClient) Get(context.Context, string, ...clientv3.OpOption) (*clientv3.GetResponse, error) {
+	return &clientv3.GetResponse{}, nil
+}
+
+func (f *fakeLeaderClient) AlarmList(context.Context) (*clientv3.AlarmResponse, error) {
+	return &clientv3.AlarmResponse{}, nil
+}
+
+func (f *fakeLeaderClient) Status(context.Context, string) (*clientv3.StatusResponse, error) {
+	return &clientv3.StatusResponse{
+		Header: &etcdserverpb.ResponseHeader{MemberId: 1},
+		Leader: 1,
+	}, nil
+}
+
+func (f *fakeLeaderClient) MoveLeader(context.Context, uint64) (*clientv3.MoveLeaderResponse, error) {
+	return nil, errors.New("etcdserver: request timed out, leader transfer took too long")
+}
+
+// TestLeaderMoveFailureExitCode runs the command in a subprocess, because it
+// exits the process on failure.
+func TestLeaderMoveFailureExitCode(t *testing.T) {
+	if os.Getenv("TEST_LEADER_MOVE_FAILURE") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestLeaderMoveFailureExitCode$")
+		cmd.Env = append(os.Environ(), "TEST_LEADER_MOVE_FAILURE=1")
+		out, err := cmd.CombinedOutput()
+
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, string(out))
+		require.Equal(t, 1, exitErr.ExitCode(), string(out))
+		require.Contains(t, string(out), "1 (total 1) endpoint(s) failed to be defragmented.")
+		require.NotContains(t, string(out), "The defragmentation is successful.")
+		return
+	}
+
+	createClient = func(*clientv3.ConfigSpec) (EtcdCluster, error) {
+		return &fakeLeaderClient{fakeHealthCheckClient{
+			memberListResp: &clientv3.MemberListResponse{
+				Members: []*etcdserverpb.Member{{ID: 1}, {ID: 2}},
+			},
+		}}, nil
+	}
+
+	globalCfg = config.GlobalConfig{
+		Endpoints:             []string{"127.0.0.1:2379"},
+		CommandTimeout:        time.Second,
+		ContinueOnError:       true,
+		MoveLeader:            true,
+		EtcdStorageQuotaBytes: 1,
+	}
+	defragCommandFunc(&cobra.Command{}, nil)
 }
