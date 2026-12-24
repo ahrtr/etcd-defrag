@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"go.etcd.io/etcd/api/v3/etcdserverpb"
 
 	"github.com/ahrtr/etcd-defrag/internal/config"
 	"github.com/ahrtr/etcd-defrag/internal/eval"
@@ -271,14 +272,22 @@ func moveLeader(gcfg config.GlobalConfig, leaderID uint64, leaderEndpoint string
 		return fmt.Errorf("failed to get member list: %w", err)
 	}
 
-	if len(memberlistResp.Members) == 1 {
-		log.Println("Skip moving leader as there is only one member in the cluster")
+	// a learner can't become the leader, so only voting members count
+	var votingMembers []*etcdserverpb.Member
+	for _, m := range memberlistResp.Members {
+		if !m.IsLearner {
+			votingMembers = append(votingMembers, m)
+		}
+	}
+
+	if len(votingMembers) == 1 {
+		log.Println("Skip moving leader as there is only one voting member in the cluster")
 		return nil
 	}
 
 	// pick up a follower to transfer the leadership to
 	newLeaderID := uint64(0)
-	for _, m := range memberlistResp.Members {
+	for _, m := range votingMembers {
 		if m.ID != leaderID {
 			newLeaderID = m.ID
 			break
